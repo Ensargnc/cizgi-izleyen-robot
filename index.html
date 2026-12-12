@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Çizgi izleyen robot</title>
+<meta name="claude:search" content="Tarayıcıda çalışan çizgi izleyen robot simülasyonu. Kp, Ki ve Kd kaydırıcılarıyla PID kontrolcüsünü ayarlayıp robotun pistte nasıl davrandığını, hata grafiğini ve tur sürelerini izlersin. Mavi-beyaz teknik veri sayfası görünümünde; PID'yi anlatan kısa bir bölüm ve Arduino örnek kodu içerir. Robotik dersi, kontrol sistemleri, line follower.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#e8ebf7);--mute:light-dark(#4a5068,#9aa3c0);
+  --pale:light-dark(#eef2ff,#121a33);--rule:light-dark(#cfd7f5,#24305a);
+  --co:#1240e0;--coi:light-dark(#1240e0,#7d9bff);
+  --floor:light-dark(#ffffff,#161d33);--line:light-dark(#0b0d14,#eef1ff);--led:#ff3b30;--trail:light-dark(#1240e0,#7d9bff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--co);color:#fff;padding-block:18px}
+header .wrap{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 20px}
+header h1{font-size:clamp(28px,4vw,44px)}
+header p{margin:0;opacity:.9;max-width:60ch}
+
+.lab{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;align-items:start}
+@media(max-width:900px){.lab{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;border:1px solid var(--rule);background:var(--floor)}
+.stage canvas{display:block;width:100%;aspect-ratio:5/3}
+.over{position:absolute;inset:0;display:none;place-content:center;text-align:center;gap:10px;background:color-mix(in srgb,var(--bg) 78%,transparent);padding:16px}
+.over.on{display:grid}
+.over h2{font-size:clamp(24px,3vw,34px)}
+.over p{margin:0;color:var(--mute);max-width:42ch}
+.hud{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--rule);border-top:0;background:var(--pale)}
+.hud div{padding:10px 12px;border-left:1px solid var(--rule)}
+.hud div:first-child{border-left:0}
+.hud b{display:block;font:600 clamp(20px,2.4vw,28px)/1.1 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+.hud span{font-size:13px;color:var(--mute)}
+@media(max-width:560px){.hud{grid-template-columns:repeat(2,minmax(0,1fr))}.hud div:nth-child(3){border-left:0}.hud div:nth-child(n+3){border-top:1px solid var(--rule)}}
+
+.panel{background:var(--pale);border:1px solid var(--rule);padding:16px;display:grid;gap:16px}
+.panel h3{font-size:15px;margin-bottom:8px;color:var(--mute);font-family:Inter,sans-serif;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button,select{font:500 15px/1 Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--coi)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--coi);outline-offset:2px}
+button.main{background:var(--co);border-color:var(--co);color:#fff;flex:1}
+button.sel{border-color:var(--coi);box-shadow:inset 0 0 0 1px var(--coi);color:var(--coi)}
+.pre{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pre button{font-size:14px;padding:0 8px}
+.sl{display:grid;grid-template-columns:auto minmax(0,1fr) 3.2em;gap:4px 10px;align-items:center}
+.sl label{font-weight:600}
+.sl label small{font-weight:400;color:var(--mute);font-size:13px;display:block}
+.sl output{font:600 16px "Space Grotesk",sans-serif;text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;accent-color:var(--co);margin:0}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--co)}
+.sens{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.sens i{display:block;height:34px;border-radius:4px;border:1px solid var(--rule);background:var(--bg);position:relative;overflow:hidden}
+.sens i::after{content:"";position:absolute;inset:auto 0 0;height:calc(var(--v,0)*100%);background:var(--ink)}
+.sensl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));font-size:13px;color:var(--mute);text-align:center;margin-top:2px}
+.mot{display:grid;grid-template-columns:3.5em minmax(0,1fr);gap:6px 10px;align-items:center;font-size:14px}
+.mot div{height:12px;background:var(--bg);border:1px solid var(--rule);border-radius:3px;overflow:hidden}
+.mot div i{display:block;height:100%;background:var(--co);width:50%}
+
+.graph{margin-top:20px;border:1px solid var(--rule)}
+.graph header{all:unset;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--pale);border-bottom:1px solid var(--rule);font-size:14px;color:var(--mute)}
+.graph header b{color:var(--ink);font-family:"Space Grotesk",sans-serif}
+.graph canvas{display:block;width:100%;height:150px}
+
+.learn{background:var(--pale);border-top:1px solid var(--rule)}
+.learn h2{font-size:clamp(26px,3.4vw,38px);margin-bottom:12px}
+.learn>.wrap>p{max-width:70ch;margin:0 0 20px}
+.eq{font:500 clamp(16px,2.2vw,22px)/1.4 "Space Grotesk",sans-serif;background:var(--bg);border:1px solid var(--rule);padding:14px 16px;margin-bottom:20px;overflow-x:auto;white-space:nowrap}
+.eq em{font-style:normal;color:var(--coi)}
+.pid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media(max-width:760px){.pid{grid-template-columns:minmax(0,1fr)}}
+.pid div{background:var(--bg);border:1px solid var(--rule);padding:16px}
+.pid h3{font-size:22px;margin-bottom:6px}
+.pid h3 span{color:var(--coi)}
+.pid p{margin:0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:28px}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.two h3{font-size:24px;margin-bottom:10px}
+ol{margin:0;padding-left:1.3em;display:grid;gap:10px}
+ol b{font-family:"Space Grotesk",sans-serif}
+.code{position:relative}
+.code button{position:absolute;top:8px;right:8px;min-height:36px;font-size:14px}
+pre{overflow-x:auto;margin:0;background:#0b0d14;color:#e8ebf7;padding:16px;padding-top:48px;border-radius:6px;font:13.5px/1.5 ui-monospace,Consolas,monospace}
+.note{font-size:14px;color:var(--mute);margin-top:8px}
+footer{font-size:14px;color:var(--mute)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>Çizgi izleyen robot</h1>
+  <p>PID katsayılarını değiştir, robotun pistte nasıl davrandığını izle.</p>
+</div></header>
+
+<main class="band"><div class="wrap">
+  <div class="lab">
+    <div>
+      <div class="stage">
+        <canvas id="cv" aria-label="Pist ve robot"></canvas>
+        <div class="over" id="over">
+          <h2 id="overT">Robot pistten çıktı</h2>
+          <p id="overP"></p>
+          <div class="row" style="justify-content:center"><button class="main" id="again" style="flex:none">Baştan başla</button></div>
+        </div>
+      </div>
+      <div class="hud">
+        <div><b id="hLap">–</b><span>Son tur (s)</span></div>
+        <div><b id="hBest">–</b><span>En iyi tur (s)</span></div>
+        <div><b id="hErr">–</b><span>Ortalama hata</span></div>
+        <div><b id="hOsc">–</b><span>Salınım / s</span></div>
+      </div>
+    </div>
+
+    <aside class="panel">
+      <div>
+        <h3>Hazır ayarlar</h3>
+        <div class="pre" id="pre"></div>
+      </div>
+      <div>
+        <h3>Katsayılar</h3>
+        <div class="sl">
+          <label for="kp">Kp <small>oransal</small></label><input type="range" id="kp" min="0" max="12" step="0.1"><output id="okp"></output>
+          <label for="ki">Ki <small>integral</small></label><input type="range" id="ki" min="0" max="4" step="0.1"><output id="oki"></output>
+          <label for="kd">Kd <small>türev</small></label><input type="range" id="kd" min="0" max="1.5" step="0.05"><output id="okd"></output>
+          <label for="v">Hız <small>birim/s</small></label><input type="range" id="v" min="100" max="300" step="10"><output id="ov"></output>
+        </div>
+      </div>
+      <div class="row">
+        <button class="main" id="run">Duraklat</button>
+        <button id="reset">Baştan</button>
+      </div>
+      <div class="row">
+        <select id="track" aria-label="Pist"><option value="kolay">Kolay pist</option><option value="zor">Zor pist</option></select>
+        <select id="ts" aria-label="Simülasyon hızı"><option value="1">Gerçek zaman</option><option value="3">3× hızlı</option></select>
+      </div>
+      <label class="chk"><input type="checkbox" id="trail" checked> Robotun izini göster</label>
+      <div>
+        <h3>Sensörler (siyah = çizgiyi görüyor)</h3>
+        <div class="sens" id="sens"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="sensl"><span>+2</span><span>+1</span><span>0</span><span>−1</span><span>−2</span></div>
+      </div>
+      <div>
+        <h3>Motorlar</h3>
+        <div class="mot"><span>Sol</span><div><i id="mL"></i></div><span>Sağ</span><div><i id="mR"></i></div></div>
+      </div>
+    </aside>
+  </div>
+
+  <section class="graph">
+    <header><span>Hata, son 8 saniye. Sıfır çizgisi: robot tam çizginin üstünde.</span><span>Şu an <b id="eNow">0.00</b></span></header>
+    <canvas id="gr" aria-label="Hata grafiği"></canvas>
+  </section>
+</div></main>
+
+<section class="band learn"><div class="wrap">
+  <h2>PID robotu çizgide nasıl tutar?</h2>
+  <p>Robotun önünde yan yana 5 kızılötesi sensör var. Çizgi hangi sensörlerin altındaysa, o sensörlerin konumlarının ortalaması <b>hata</b> olur: çizgi tam ortadaysa 0, en soldaysa +2, en sağdaysa −2. Çizgi hiç görünmüyorsa robot onu en son gördüğü tarafa doğru ±3 kabul eder. Kontrolcü her adımda bu hatadan bir <b>dönüş komutu</b> hesaplar; sol ve sağ motor hızları bu komut kadar ayrışır.</p>
+  <div class="eq">dönüş = <em>Kp</em> · hata + <em>Ki</em> · ∫ hata dt + <em>Kd</em> · d(hata)/dt</div>
+  <div class="pid">
+    <div><h3><span>P</span> şimdiye bakar</h3><p>Hata ne kadar büyükse o kadar sert döner. Tek başına kullanınca robot çizgiyi geçip karşı tarafa savrulur ve zikzak çizer, çünkü motorlar ve sensörler anında tepki vermez.</p></div>
+    <div><h3><span>I</span> geçmişe bakar</h3><p>Hatayı zaman içinde toplar. Uzun virajlarda robot hep aynı tarafa kayıyorsa bu birikim onu ortaya çeker. Fazlası yavaş, geniş salınımlara yol açar.</p></div>
+    <div><h3><span>D</span> geleceğe bakar</h3><p>Hatanın ne hızla değiştiğine bakar. Robot çizgiye hızla yaklaşırken frene basar, böylece P'nin yarattığı savrulmayı söndürür.</p></div>
+  </div>
+
+  <div class="two">
+    <div>
+      <h3>Deneyler</h3>
+      <ol>
+        <li><b>Sadece P</b> ayarını seç. Robot neden zikzak çiziyor? Grafikte hatanın artı ve eksi arasında gidip geldiğine bak.</li>
+        <li>Aynı ayarda <b>Kd</b>'yi 0'dan yavaşça artır. Salınım hangi değerde kayboluyor?</li>
+        <li><b>Dengeli PD</b> ile hızı 300'e çıkar ve zor piste geç. Yetişmesi için Kp ve Kd'yi birlikte nasıl değiştirmen gerekiyor?</li>
+        <li><b>Ki</b>'yi 0 ile 1 arasında değiştirip ortalama hataya bak, sonra 4'e çıkar. Az integral neden yardım ediyor, çok integral neden bozuyor?</li>
+        <li>Zor pistte 260 hızda en iyi tur süresini bulmaya çalış, ama robot pistten çıkmasın.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>Gerçek robotta aynı döngü</h3>
+      <div class="code"><button id="copy">Kopyala</button><pre id="src">// 5 sensörlü çizgi izleyen robot için PID döngüsü (Arduino)
+float Kp = 5.0, Ki = 1.0, Kd = 0.7;
+float integral = 0, oncekiHata = 0;
+const int taban = 180;  // düz giderken motor hızı (0-255)
+
+float hataHesapla() {
+  // sensörlerin ağırlıkları, soldan sağa
+  const int agirlik[5] = {2, 1, 0, -1, -2};
+  float toplam = 0, agirlikli = 0;
+  for (int i = 0; i &lt; 5; i++) {
+    float r = analogRead(A0 + i) / 1023.0;  // 1 = siyah çizgi
+    toplam += r;
+    agirlikli += r * agirlik[i];
+  }
+  // çizgi kayboldu: en son görüldüğü tarafa sert dön
+  if (toplam &lt; 0.05) return oncekiHata &gt; 0 ? 3 : -3;
+  return agirlikli / toplam;
+}
+
+void loop() {
+  static unsigned long once = micros();
+  unsigned long simdi = micros();
+  float dt = (simdi - once) / 1e6;
+  once = simdi;
+  if (dt &lt;= 0) return;
+
+  float hata = hataHesapla();
+  integral = constrain(integral + hata * dt, -4, 4);  // anti-windup
+  float turev = (hata - oncekiHata) / dt;
+  oncekiHata = hata;
+
+  float donus = Kp * hata + Ki * integral + Kd * turev;
+  int sol = constrain(taban - donus * 30, 0, 255);
+  int sag = constrain(taban + donus * 30, 0, 255);
+  motorlariSur(sol, sag);  // kendi motor sürücü fonksiyonun
+}</pre></div>
+      <p class="note">Simülasyondaki katsayılar gerçek robota birebir taşınmaz. Sensör yerleşimi, motorlar ve döngü hızı değişince ayarı yeniden yapman gerekir; yöntem aynıdır.</p>
+    </div>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap">Simülasyonda motor ataleti 0,15 s ve sensör gecikmesi 0,04 s olarak modellendi; bu yüzden sadece P ile robot salınır, tıpkı gerçek bir robot gibi.</div></footer>
+
+<span id="cF" style="color:var(--floor);display:none"></span><span id="cL" style="color:var(--line);display:none"></span><span id="cT" style="color:var(--trail);display:none"></span><span id="cI" style="color:var(--ink);display:none"></span><span id="cR" style="color:var(--rule);display:none"></span><span id="cM" style="color:var(--mute);display:none"></span>
+
+<script src="sim.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const PRESETS = [
+  { n: 'Sadece P', kp: 3, ki: 0, kd: 0 },
+  { n: 'Az D', kp: 3, ki: 0, kd: 0.2 },
+  { n: 'Dengeli PD', kp: 5, ki: 0, kd: 0.7 },
+  { n: 'PID', kp: 5, ki: 1, kd: 0.7 },
+  { n: 'Agresif', kp: 8, ki: 0, kd: 0.2 },
+  { n: 'Uyuşuk', kp: 1, ki: 0, kd: 0.7 }
+];
+const P = { kp: 5, ki: 0, kd: 0.7, v: 200 };
+let track = 'kolay', ts = 1, running = true, showTrail = true;
+let s, trail, hist, best;
+
+function start(saved) {
+  if (saved && saved.P) Object.assign(P, saved.P);
+  if (saved && saved.track) track = saved.track;
+  $('pre').innerHTML = PRESETS.map((p, i) => `<button data-i="${i}">${p.n}</button>`).join('');
+  $('pre').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const p = PRESETS[+b.dataset.i];
+    Object.assign(P, { kp: p.kp, ki: p.ki, kd: p.kd });
+    syncUI(); reset();
+  };
+  for (const k of ['kp', 'ki', 'kd', 'v']) $(k).oninput = () => { P[k] = +$(k).value; syncUI(); };
+  $('run').onclick = () => { running = !running; $('run').textContent = running ? 'Duraklat' : 'Devam et'; };
+  $('reset').onclick = reset;
+  $('again').onclick = reset;
+  $('track').onchange = () => { track = $('track').value; reset(); };
+  $('ts').onchange = () => { ts = +$('ts').value; };
+  $('trail').onchange = () => { showTrail = $('trail').checked; };
+  $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText($('src').textContent); $('copy').textContent = 'Kopyalandı'; }
+    catch { $('copy').textContent = 'Kopyalanamadı'; }
+    setTimeout(() => $('copy').textContent = 'Kopyala', 1500);
+  };
+  window.claude?.hot?.snapshot?.(() => ({ P: { ...P }, track }));
+  syncUI(); reset(); requestAnimationFrame(frame);
+}
+
+function syncUI() {
+  for (const k of ['kp', 'ki', 'kd', 'v']) { $(k).value = P[k]; $('o' + k).textContent = k === 'v' ? P[k] : P[k].toFixed(k === 'kd' ? 2 : 1); }
+  $('track').value = track;
+  for (const b of $('pre').children) {
+    const p = PRESETS[+b.dataset.i];
+    b.classList.toggle('sel', p.kp === P.kp && p.ki === P.ki && Math.abs(p.kd - P.kd) < 1e-9);
+  }
+}
+
+function reset() {
+  s = Sim.create(track); trail = []; hist = []; best = null;
+  $('over').classList.remove('on');
+  running = true; $('run').textContent = 'Duraklat';
+}
+
+const DT = 1 / 240;
+let last = 0, acc = 0, tick = 0;
+function frame(now) {
+  const el = Math.min(0.05, (now - (last || now)) / 1000); last = now;
+  if (running && !s.off) {
+    acc += el * ts;
+    while (acc >= DT) {
+      Sim.step(s, P, DT); acc -= DT;
+      if (s.off) { offMsg(); break; }
+    }
+    trail.push([s.x, s.y]); if (trail.length > 900) trail.shift();
+    hist.push([s.t, s.e]); while (hist.length && hist[0][0] < s.t - 8) hist.shift();
+  } else acc = 0;
+  draw(); drawGraph();
+  if (++tick % 6 === 0) hud();
+  requestAnimationFrame(frame);
+}
+
+function offMsg() {
+  const why = s.backT > 1 ? 'Robot döndü ve pisti ters yönde gitmeye başladı.'
+    : s.lostT > 2.5 ? 'Çizgiyi 2,5 saniyeden uzun süre göremedi.'
+    : 'Çizgiden çok uzaklaştı.';
+  const tip = P.kd < 0.3 ? 'Salınım büyüyorsa Kd\'yi artırmayı dene.'
+    : P.kp < 2 ? 'Virajlara yetişemiyorsa Kp\'yi artırmayı dene.'
+    : 'Hızı biraz düşürmeyi ya da Kp ile Kd\'yi birlikte artırmayı dene.';
+  $('overT').textContent = 'Robot pistten çıktı';
+  $('overP').textContent = why + ' ' + tip;
+  $('over').classList.add('on');
+}
+
+function hud() {
+  const L = s.laps;
+  $('hLap').textContent = L.length ? L[L.length - 1].time.toFixed(2) : '–';
+  for (const l of L) if (best === null || l.time < best) best = l.time;
+  $('hBest').textContent = best === null ? '–' : best.toFixed(2);
+  $('hErr').textContent = s.lap.n > 60 ? (s.lap.sum / s.lap.n).toFixed(2) : L.length ? L[L.length - 1].err.toFixed(2) : '–';
+  $('hOsc').textContent = s.t > 2 ? (s.flips / s.t).toFixed(2) : '–';
+  $('eNow').textContent = (s.e >= 0 ? '+' : '') + s.e.toFixed(2);
+  [...$('sens').children].forEach((el, i) => el.style.setProperty('--v', s.r[i].toFixed(2)));
+  const half = 22, vl = P.v - s.u * half, vr = P.v + s.u * half, mx = 2 * 300;
+  $('mL').style.width = Math.max(0, Math.min(100, vl / mx * 100 + 0)) + '%';
+  $('mR').style.width = Math.max(0, Math.min(100, vr / mx * 100 + 0)) + '%';
+}
+
+function col(id) { return getComputedStyle($(id)).color; }
+
+function fit(c) {
+  const r = c.getBoundingClientRect(), d = devicePixelRatio || 1;
+  const w = Math.round(r.width * d), h = Math.round(r.height * d);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  return [c.getContext('2d'), w, h, d];
+}
+
+function draw() {
+  const [g, w, h] = fit($('cv'));
+  const k = w / Sim.W;
+  const C = { f: col('cF'), l: col('cL'), t: col('cT'), i: col('cI') };
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = C.f; g.fillRect(0, 0, w, h);
+  g.setTransform(k, 0, 0, k, 0, 0);
+
+  // pist
+  const tr = s.tr;
+  g.beginPath(); tr.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
+  g.strokeStyle = C.l; g.lineWidth = Sim.LW * 2; g.lineJoin = 'round'; g.stroke();
+
+  // başlangıç çizgisi (dama deseni)
+  const [x0, y0] = tr[0], [x1, y1] = tr[1], a0 = Math.atan2(y1 - y0, x1 - x0);
+  g.save(); g.translate(x0, y0); g.rotate(a0);
+  for (let r = 0; r < 2; r++) for (let q = -4; q < 4; q++) {
+    g.fillStyle = (r + q) % 2 ? C.l : C.f;
+    g.fillRect(-4 + r * 6 - 6, q * 6, 6, 6);
+  }
+  g.restore();
+
+  // iz
+  if (showTrail && trail.length > 1) {
+    g.beginPath(); trail.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+    g.strokeStyle = C.t; g.globalAlpha = 0.55; g.lineWidth = 2.5; g.stroke(); g.globalAlpha = 1;
+  }
+
+  // robot
+  g.save(); g.translate(s.x, s.y); g.rotate(s.th);
+  g.fillStyle = 'rgba(0,0,0,.18)'; rr(g, -26, -21, 62, 46, 10); g.fill();       // gölge
+  g.fillStyle = '#1b1f2b';                                                    // tekerlekler
+  rr(g, -14, -27, 22, 8, 3); g.fill(); rr(g, -14, 19, 22, 8, 3); g.fill();
+  const body = g.createLinearGradient(0, -20, 0, 20);
+  body.addColorStop(0, '#3a66ff'); body.addColorStop(1, '#0d33c0');
+  g.fillStyle = body; rr(g, -26, -19, 58, 38, 9); g.fill();                    // gövde
+  g.fillStyle = 'rgba(255,255,255,.22)'; rr(g, -22, -16, 30, 6, 3); g.fill();  // parlama
+  g.fillStyle = '#0b0d14'; rr(g, -18, -10, 22, 20, 3); g.fill();              // devre kartı
+  g.fillStyle = '#7fd3ff'; g.fillRect(-15, -6, 4, 4); g.fillRect(-9, -6, 4, 4);
+  g.fillStyle = '#d8dde9'; rr(g, 24, -30, 8, 60, 3); g.fill();                // sensör çubuğu
+  g.fillRect(14, -4, 12, 8);
+  Sim.SENS.forEach((o, i) => {
+    const y = -o, r = s.r[i];
+    if (r > 0.05) { g.fillStyle = `rgba(255,59,48,${0.35 * r})`; g.beginPath(); g.arc(Sim.AHEAD, y, 9, 0, 7); g.fill(); }
+    g.fillStyle = r > 0.05 ? '#ff3b30' : '#59607a';
+    g.beginPath(); g.arc(Sim.AHEAD, y, 3.2, 0, 7); g.fill();
+  });
+  g.restore();
+}
+
+function rr(g, x, y, w, h, r) {
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+
+function drawGraph() {
+  const [g, w, h, d] = fit($('gr'));
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
+  const pad = 30 * d, Y = v => h / 2 - v / 3.2 * (h / 2 - 8 * d);
+  g.font = `${12 * d}px Inter, sans-serif`; g.fillStyle = col('cM'); g.textBaseline = 'middle';
+  g.strokeStyle = col('cR'); g.lineWidth = d;
+  for (const v of [-2, 0, 2]) {
+    g.beginPath(); g.moveTo(pad, Y(v)); g.lineTo(w, Y(v)); g.setLineDash(v ? [4 * d, 4 * d] : []); g.stroke();
+    g.fillText((v > 0 ? '+' : '') + v, 6 * d, Y(v));
+  }
+  g.setLineDash([]);
+  if (hist.length < 2) return;
+  const t1 = s.t, X = t => pad + (w - pad) * (1 - (t1 - t) / 8);
+  g.beginPath(); hist.forEach(([t, e], i) => i ? g.lineTo(X(t), Y(e)) : g.moveTo(X(t), Y(e)));
+  g.strokeStyle = col('cT'); g.lineWidth = 2 * d; g.stroke();
+}
+
+const H = window.claude?.hot;
+H?.ready ? H.ready(start) : start(H?.data ?? {});
+}
+</script>
+</body>
+</html>
